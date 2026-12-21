@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Stub `tar`: "extracts" a runner package by creating the files the real
+# package would provide.
+set -uo pipefail
+printf 'tar %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+
+dest=''
+prev=''
+for a in "$@"; do
+  if [ "$prev" = "-C" ]; then dest="$a"; fi
+  prev="$a"
+done
+[ -n "$dest" ] || exit 0
+mkdir -p "$dest"
+cat > "$dest/config.sh" <<'INNER'
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'config.sh %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+# A real config.sh writes .runner once registration succeeds.
+case "${1:-}" in
+  remove) rm -f .runner ;;
+  *) printf '{"agentName":"stub"}\n' > .runner ;;
+esac
+exit 0
+INNER
+printf '#!/usr/bin/env bash\nsleep 0\n' > "$dest/run.sh"
+chmod +x "$dest/config.sh" "$dest/run.sh"
+exit 0

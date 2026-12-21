@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'tailscale %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+case "${1:-}" in
+  status) printf '%s\n' "${DK_FAKE_TAILSCALE_STATUS:-}" ;;
+  *) : ;;
+esac
+exit 0

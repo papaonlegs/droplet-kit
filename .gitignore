@@ -1,0 +1,14 @@
+# The real configuration: it names your repos and droplet. Never committed.
+droplet-kit.conf
+
+# Local secret material, if the `file` backend points inside the checkout.
+secrets/
+*.pem
+*.key
+id_ed25519*
+*known_hosts*
+
+# Test and editor scratch
+.DS_Store
+*.bak
+/tmp/

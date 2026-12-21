@@ -1,0 +1,50 @@
+#cloud-config
+# Provisions a coding-agent box: Node, tmux, gh, the agent CLIs and the `agents`
+# tmux session manager. Credentials and repo clones are pushed afterwards over
+# SSH by bin/spinup-droplet.sh -- nothing secret appears in this file, which is
+# readable through the DigitalOcean metadata API.
+#
+# The @@...@@ placeholders are filled in by lib/render.sh at provision time;
+# the rendered file is what gets handed to --user-data-file.
+
+users:
+  - name: @@AGENT_USER@@
+    groups: sudo
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+
+package_update: true
+packages:
+@@APT_PACKAGES_YAML@@
+
+write_files:
+  - path: /usr/local/bin/agents
+    permissions: "0755"
+    content: |
+@@AGENTS_SCRIPT@@
+  - path: /etc/tmux.conf
+    content: |
+      set -g history-limit 100000
+      set -g mouse on
+      set -g status-right "#S | %H:%M"
+
+runcmd:
+  # SSH access for the agent user (DigitalOcean injects keys into root only)
+  - install -d -m 700 -o @@AGENT_USER@@ -g @@AGENT_USER@@ /home/@@AGENT_USER@@/.ssh
+  - cp /root/.ssh/authorized_keys /home/@@AGENT_USER@@/.ssh/authorized_keys
+  - chown @@AGENT_USER@@:@@AGENT_USER@@ /home/@@AGENT_USER@@/.ssh/authorized_keys
+  - chmod 600 /home/@@AGENT_USER@@/.ssh/authorized_keys
+  # Node (NodeSource)
+  - curl -fsSL https://deb.nodesource.com/setup_@@NODE_MAJOR@@.x | bash -
+  - apt-get install -y nodejs
+  # GitHub CLI
+  - curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg
+  - echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list
+  - apt-get update && apt-get install -y gh
+  # The agent CLIs themselves
+  - npm install -g @@AGENT_NPM_PACKAGES@@
+  # Load pushed credentials in every shell: .bashrc for interactive, .profile
+  # for non-interactive login shells (.bashrc's interactive guard skips them)
+  - su - @@AGENT_USER@@ -c 'echo "[ -f ~/@@ENV_FILE_NAME@@ ] && . ~/@@ENV_FILE_NAME@@" >> ~/.bashrc'
+  - su - @@AGENT_USER@@ -c 'echo "[ -f ~/@@ENV_FILE_NAME@@ ] && . ~/@@ENV_FILE_NAME@@" >> ~/.profile'
+  - install -d -o @@AGENT_USER@@ -g @@AGENT_USER@@ @@WORKSPACE_DIR@@

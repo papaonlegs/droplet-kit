@@ -1,0 +1,93 @@
+# droplet-kit configuration -- copy to droplet-kit.conf and edit.
+#
+#   cp droplet-kit.conf.example droplet-kit.conf
+#
+# This file is PARSED, not sourced: `KEY=value` lines only, no command
+# substitution, unknown keys are an error. A leading `~/` is expanded.
+# Precedence: defaults < this file < environment variables < command-line flags.
+#
+# Every key below is optional; the value shown is the built-in default unless
+# marked otherwise. Nothing here is secret -- credentials live in the secret
+# backend (see "Secrets" at the bottom), never in this file.
+
+# ----------------------------------------------------------------- droplet
+DROPLET_NAME=droplet-kit
+DROPLET_TAG=droplet-kit
+DO_REGION=lon1
+DO_SIZE=s-4vcpu-8gb
+DO_IMAGE=ubuntu-24-04-x64
+
+SSH_KEY_FILE=~/.ssh/id_ed25519
+# Dedicated known-hosts file: a rebuilt droplet reuses the IP with a new host
+# key, which would otherwise hard-fail against ~/.ssh/known_hosts.
+SSH_KNOWN_HOSTS=~/.ssh/droplet_kit_known_hosts
+SSH_WAIT_SECONDS=5
+SSH_CONNECT_TIMEOUT=6
+
+# ------------------------------------------------------------------ github
+# Required for the repo clones, the runners, the secret sync and the workflow
+# installer. There is no default: the kit refuses to guess.
+#GITHUB_OWNER=acme
+#REPOS="acme-api acme-web acme-infra"
+# Dropped from tmux session/window names: acme-web -> web.
+#REPO_PREFIX=acme-
+
+# ------------------------------------------------------------------ agents
+# The agent CLIs to run. Each name is both the command started by
+# `agents new <repo> <name>` and a self-hosted runner label.
+AGENTS="claude codex"
+AGENT_USER=agent
+# Repos are cloned into /home/<AGENT_USER>/<WORKSPACE_NAME>.
+WORKSPACE_NAME=work
+# Credential file written on the droplet and sourced by every login shell.
+ENV_FILE_NAME=.droplet-kit-env
+
+NODE_MAJOR=22
+APT_PACKAGES="git tmux jq ripgrep unzip htop build-essential ca-certificates curl gnupg"
+AGENT_NPM_PACKAGES="@anthropic-ai/claude-code @openai/codex"
+
+# git identity used for the clones on the droplet.
+GIT_USER_NAME=droplet-kit-agent
+GIT_USER_EMAIL=agent@example.invalid
+
+# ----------------------------------------------------------------- runners
+# Shared label put on every runner alongside the per-agent one, so a workflow
+# can target "any agent" with [self-hosted, <RUNNER_LABEL>]. Also the tmux
+# session prefix: <RUNNER_LABEL>-<agent>.
+RUNNER_LABEL=droplet-kit
+# Relative to the agent's home, or absolute.
+RUNNER_ROOT=actions-runners
+
+# --------------------------------------------------------------- workflows
+# Workflow files copied into each repo's .github/workflows by
+# bin/install-workflows.sh. See examples/workflows/ for a starting point.
+#WORKFLOW_TEMPLATE_DIR=templates/workflows
+# Directory holding the repo checkouts (defaults to the kit's parent directory).
+#CHECKOUT_DIR=~/src
+# Trigger labels to ensure, as name:color:description, separated by ';'.
+#WORKFLOW_LABELS="agent-build:10a37f:An agent implements this issue"
+# Allow github-actions[bot] to approve PRs (needed for agent cross-review).
+ACTIONS_CAN_APPROVE_PRS=false
+
+# ----------------------------------------------------------------- extras
+# Files/directories copied into the workspace after provisioning.
+#EXTRA_UPLOADS="~/src/CONTRACTS.md ~/src/specs"
+# Extra environment exports on the droplet, as VAR_NAME=<logical-secret-name>.
+#EXTRA_ENV_SECRETS="SENTRY_DSN=sentry-dsn"
+# Hostname to prefer in bin/connect-droplet.sh when tailscale reports it up
+# (the machine's MagicDNS name).
+#TAILSCALE_HOST=my-box.my-tailnet
+
+# ----------------------------------------------------------------- secrets
+# Where credentials are read from: env | file | gcloud
+#   env     environment variable  DK_SECRET_<LOGICAL_NAME>
+#   file    file                  <SECRET_DIR>/<SECRET_PREFIX><logical-name>
+#   gcloud  GCP Secret Manager    <SECRET_PREFIX><logical-name> in GCP_PROJECT_ID
+SECRET_BACKEND=env
+SECRET_PREFIX=agents-
+SECRET_DIR=~/.config/droplet-kit/secrets
+#GCP_PROJECT_ID=my-gcp-project
+
+# Which GitHub Actions secrets bin/sync-github-secrets.sh mirrors, as
+# ACTIONS_SECRET_NAME=<logical-secret-name>. Absent secrets are skipped.
+GITHUB_SECRET_MAP="CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token CODEX_AUTH_JSON=codex-auth-json ANTHROPIC_API_KEY=anthropic-api-key OPENAI_API_KEY=openai-api-key AGENTS_GH_PAT=github-pat"

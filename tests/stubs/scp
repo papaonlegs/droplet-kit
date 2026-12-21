@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'scp %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+exit 0

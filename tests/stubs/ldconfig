@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'ldconfig %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+# Pretend libicu is present unless the test says otherwise.
+[ "${DK_FAKE_LIBICU_MISSING:-0}" = "1" ] && exit 0
+echo "libicuuc.so.74 (libc6,x86-64) => /lib/x86_64-linux-gnu/libicuuc.so.74"
+exit 0

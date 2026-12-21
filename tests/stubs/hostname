@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -uo pipefail
+printf 'hostname %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+printf '%s\n' "${DK_FAKE_HOSTNAME:-testbox}"
