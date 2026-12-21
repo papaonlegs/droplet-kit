@@ -232,6 +232,16 @@ bin/test.sh tests/unit/test_config.sh    # one file
 - **Hygiene** — no credential-shaped strings, private hostnames or
   project-specific names are committed; the example config and the code agree.
 
+  One hygiene check reads a list of names that must never appear here —
+  former project and client names — from
+  `~/.config/droplet-kit/banned-names.sha256` (override with
+  `DK_BANNED_NAMES_FILE`), one SHA-256 per line. The list is deliberately **not**
+  in this repository: a ban list written in cleartext publishes the names it
+  bans, and a digest of a short known word is brute-forceable, so even hashes
+  would be a mild disclosure. Without the file the check passes silently, so it
+  never blocks a contributor. Add an entry with
+  `printf '%s' 'thename' | sha256sum`.
+
 Nothing in the suite touches the network, a cloud account or your real
 configuration (`DROPLET_KIT_CONFIG` is unset per file, and `$HOME`-relative
 state is redirected into a temp directory).

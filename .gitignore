@@ -12,3 +12,7 @@ id_ed25519*
 .DS_Store
 *.bak
 /tmp/
+
+# A local banned-name list, if one is kept inside the checkout rather than
+# in ~/.config/droplet-kit/. Never committed: see tests/unit/test_repo_hygiene.sh.
+banned-names.sha256

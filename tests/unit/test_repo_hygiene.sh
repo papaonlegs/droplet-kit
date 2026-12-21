@@ -75,12 +75,42 @@ test_no_tailnet_or_private_hostname_is_committed() {
   assert_not_contains "$text" "tailffa"
 }
 
-test_no_other_project_names_are_committed() {
-  # The kit was extracted from a project-specific tool; nothing of THAT project
-  # may remain. Case-insensitive on purpose.
-  local hits
-  hits="$(repo_text | grep -ciE 'projectone|projecttwo|projectthree' || true)"
-  assert_eq 0 "$hits" "another project's name is still committed"
+test_no_banned_name_is_committed() {
+  # Former project and client names must not appear anywhere in this repository.
+  #
+  # Compared by hash, from tests/banned-names.sha256, because a ban list written
+  # in cleartext publishes the very names it forbids --- which is exactly how the
+  # previous version of this test failed: a history scan for a client name found
+  # it in the rule that banned it.
+  # The list is NOT in this repository, by design. Hashes of short known words
+  # are brute-forceable, so even a digest list is a mild disclosure --- and a
+  # roster of names a consultancy must not leak has no place in a public
+  # artifact. It lives in the operator's own config, and this check is a local
+  # safety net rather than a repository artifact.
+  local list hits
+  list="${DK_BANNED_NAMES_FILE:-$HOME/.config/droplet-kit/banned-names.sha256}"
+  if [ ! -f "$list" ]; then
+    # Absent is the normal case for anyone but the maintainer, and must not fail
+    # their build. The README's Tests section says how to keep one.
+    return 0
+  fi
+  command -v python3 >/dev/null 2>&1 || { warn "python3 absent; banned-name check skipped"; return 0; }
+  hits="$(repo_text | python3 -c '
+import hashlib, re, sys, pathlib
+banned = {
+    line.strip()
+    for line in pathlib.Path(sys.argv[1]).read_text().splitlines()
+    if line.strip() and not line.startswith("#")
+}
+text = sys.stdin.read().lower()
+# Tokens, plus hyphen-joined pairs, so a two-part name is caught either way.
+words = re.findall(r"[a-z][a-z0-9]*", text)
+cands = set(words)
+cands |= {f"{a}-{b}" for a, b in zip(words, words[1:])}
+found = sorted(c for c in cands if hashlib.sha256(c.encode()).hexdigest() in banned)
+print("\n".join(found))
+' "$list")"
+  assert_eq "" "$hits" "a banned name is committed (matched by hash from $list)"
 }
 
 test_the_owner_name_appears_only_in_this_repository_own_url() {
