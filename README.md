@@ -42,16 +42,15 @@ release rather than tracking `main`, so the box you build next month is built th
 same way:
 
 ```bash
-curl -fsSL https://github.com/papaonlegs/droplet-kit/archive/refs/tags/v0.1.1.tar.gz | tar xz
-cd droplet-kit-0.1.1
+curl -fsSL https://github.com/papaonlegs/droplet-kit/archive/refs/tags/v0.1.2.tar.gz | tar xz
+cd droplet-kit-0.1.2
 ```
 
-A shallow clone at the tag works too, and is the route to use while the
-repository is private — the `archive/refs/tags/…` URL returns 404 without
-credentials:
+A shallow clone at the tag works too, and is what you want if you intend to
+pull later fixes:
 
 ```bash
-git clone --branch v0.1.1 --depth 1 https://github.com/papaonlegs/droplet-kit.git
+git clone --branch v0.1.2 --depth 1 https://github.com/papaonlegs/droplet-kit.git
 ```
 
 `bin/doctor.sh` prints the version it is running, which is the answer to
