@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# agents -- manage long-running coding-agent tmux sessions.
+#
+#   agents new <repo|.> [<tool>|shell] [session]   start a session in the workspace
+#   agents ls                                      list sessions
+#   agents attach <session>                        attach (detach with Ctrl-b d)
+#   agents kill <session>                          kill one session
+#   agents killall                                 kill everything
+#
+# Rendered from droplet/agents by droplet-kit and installed as
+# /usr/local/bin/agents. `<tool>` is one of the configured agents, or `shell`.
+set -euo pipefail
+
+WORKSPACE="@@WORKSPACE_DIR@@"
+TOOLS="@@AGENTS@@"
+DEFAULT_TOOL="@@DEFAULT_AGENT@@"
+REPO_PREFIX="@@REPO_PREFIX@@"
+
+die() { echo "agents: $*" >&2; exit 1; }
+
+tool_known() {
+  local candidate="$1" t
+  for t in $TOOLS; do [ "$t" = "$candidate" ] && return 0; done
+  return 1
+}
+
+# Session names drop the common repo prefix: acme-web -> claude-web
+short_name() {
+  local repo="$1"
+  if [ -n "$REPO_PREFIX" ]; then printf '%s' "${repo#"$REPO_PREFIX"}"; else printf '%s' "$repo"; fi
+}
+
+usage() { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Test hook: source this file to unit-test the helpers above without dispatching.
+if [ "${DK_LIB_ONLY:-0}" = "1" ]; then return 0; fi
+
+cmd="${1:-help}"
+case "$cmd" in
+  new)
+    repo="${2:-}"
+    [ -n "$repo" ] || die "usage: agents new <repo|.> [tool] [session]"
+    tool="${3:-$DEFAULT_TOOL}"
+    if [ "$repo" = "." ]; then
+      dir="$WORKSPACE"
+      session="${4:-${tool}-general}"
+    else
+      dir="$WORKSPACE/$repo"
+      session="${4:-${tool}-$(short_name "$repo")}"
+    fi
+    [ -d "$dir" ] || die "no such repo dir: $dir"
+    if [ "$tool" != "shell" ] && ! tool_known "$tool"; then
+      die "unknown tool: $tool (one of: $TOOLS shell)"
+    fi
+    if tmux has-session -t "$session" 2>/dev/null; then
+      echo "session '$session' already exists -- attaching"
+      exec tmux attach -t "$session"
+    fi
+    tmux new-session -d -s "$session" -c "$dir"
+    if [ "$tool" != "shell" ]; then
+      tmux send-keys -t "$session" "$tool" C-m
+    fi
+    echo "started '$session' in $dir -- attach with: agents attach $session"
+    ;;
+  ls) tmux ls 2>/dev/null || echo "no sessions" ;;
+  attach|a)
+    session="${2:-}"
+    [ -n "$session" ] || die "usage: agents attach <session>"
+    exec tmux attach -t "$session"
+    ;;
+  kill)
+    session="${2:-}"
+    [ -n "$session" ] || die "usage: agents kill <session>"
+    tmux kill-session -t "$session"
+    ;;
+  killall) tmux kill-server 2>/dev/null || true ;;
+  help|-h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

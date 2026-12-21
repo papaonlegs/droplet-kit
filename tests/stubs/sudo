@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Stub `sudo`: records what would have been run as root and does nothing.
+set -uo pipefail
+printf 'sudo %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+exit 0

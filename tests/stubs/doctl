@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Stub `doctl`. Records every invocation and answers from the fake state in
+# $DK_FAKE_DROPLETS (lines of "<name> <ipv4>") and $DK_FAKE_SSH_KEYS
+# (lines of fingerprints). Never touches DigitalOcean.
+set -uo pipefail
+printf 'doctl %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+
+droplets_file="${DK_FAKE_DROPLETS:-}"
+keys_file="${DK_FAKE_SSH_KEYS:-}"
+
+case "$1 $2 $3" in
+  "compute droplet list")
+    [ -n "$droplets_file" ] && [ -f "$droplets_file" ] || exit 0
+    # Lines are "<name> <ipv4> [size] [created]". A --tag-name query answers from
+    # $DK_FAKE_TAGGED_DROPLETS when set, so a test can model droplets that carry
+    # the tag but are not the configured one --- i.e. orphans.
+    if printf '%s' "$*" | grep -q -- '--tag-name'; then
+      tagged="${DK_FAKE_TAGGED_DROPLETS:-$droplets_file}"
+      [ -f "$tagged" ] || exit 0
+      if printf '%s' "$*" | grep -q 'Name,Size,Created'; then
+        awk '{printf "%s %s %s\n", $1, ($3 == "" ? "s-2vcpu-4gb" : $3), ($4 == "" ? "2026-12-01T00:00:00Z" : $4)}' "$tagged"
+      elif printf '%s' "$*" | grep -q 'Name,PublicIPv4'; then
+        awk '{print $1, $2}' "$tagged"
+      else
+        awk '{print $1}' "$tagged"
+      fi
+      exit 0
+    fi
+    if printf '%s' "$*" | grep -q 'Name,PublicIPv4'; then
+      awk '{print $1, $2}' "$droplets_file"
+    else
+      awk '{print $1}' "$droplets_file"
+    fi
+    ;;
+  "compute droplet create")
+    name="$4"
+    # Keep a copy of the user-data so tests can inspect what would be shipped.
+    if [ -n "${DK_FAKE_USERDATA_COPY:-}" ]; then
+      prev=""
+      for a in "$@"; do
+        if [ "$prev" = "--user-data-file" ]; then cp "$a" "$DK_FAKE_USERDATA_COPY"; fi
+        prev="$a"
+      done
+    fi
+    [ -n "$droplets_file" ] || exit 0
+    printf '%s %s\n' "$name" "${DK_FAKE_NEW_IP-203.0.113.10}" >> "$droplets_file"
+    echo "created $name"
+    ;;
+  "compute droplet delete")
+    name="$4"
+    if [ -n "$droplets_file" ] && [ -f "$droplets_file" ]; then
+      grep -v "^$name " "$droplets_file" > "$droplets_file.tmp" || true
+      mv "$droplets_file.tmp" "$droplets_file"
+    fi
+    echo "deleted $name"
+    ;;
+  "compute ssh-key list")
+    [ -n "$keys_file" ] && [ -f "$keys_file" ] && cat "$keys_file"
+    exit 0
+    ;;
+  "compute ssh-key import")
+    # Record the real fingerprint of the uploaded key, so a second run of the
+    # caller finds it already registered (the idempotency path).
+    pub=''
+    prev=''
+    for a in "$@"; do
+      if [ "$prev" = "--public-key-file" ]; then pub="$a"; fi
+      prev="$a"
+    done
+    fp="${DK_FAKE_IMPORTED_FINGERPRINT:-}"
+    if [ -z "$fp" ] && [ -n "$pub" ] && [ -f "$pub" ]; then
+      fp="$(ssh-keygen -lf "$pub" -E md5 | awk '{print $2}' | sed 's/^MD5://')"
+    fi
+    [ -n "$keys_file" ] && printf '%s\n' "${fp:-aa:bb:cc}" >> "$keys_file"
+    echo "imported"
+    ;;
+  *)
+    echo "stub doctl: unhandled: $*" >&2
+    exit 64
+    ;;
+esac

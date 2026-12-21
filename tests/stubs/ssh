@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Stub `ssh`. Records the invocation (and any stdin payload) and succeeds,
+# unless the test asks for a specific failure.
+set -uo pipefail
+printf 'ssh %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+
+# The remote command is the last argument.
+remote=""
+for a in "$@"; do remote="$a"; done
+
+# Only consume stdin for the one call that pipes a script in (`bash -s`).
+# Reading it unconditionally would block on an idle inherited stdin.
+case "$remote" in
+  *"bash -s"*)
+    if [ -n "${DK_STUB_SSH_STDIN:-}" ]; then cat >> "$DK_STUB_SSH_STDIN"; fi
+    ;;
+esac
+
+case "$remote" in
+  *"command -v node"*)
+    [ "${DK_FAKE_PROBE_FAIL:-0}" = "1" ] && exit 1
+    exit 0
+    ;;
+esac
+
+[ "${DK_FAKE_SSH_FAIL:-0}" = "1" ] && exit 255
+exit 0

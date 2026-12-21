@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Stub `gcloud secrets`: serves values from $DK_FAKE_GCLOUD_DIR/<secret-name>.
+set -uo pipefail
+printf 'gcloud %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+
+name=''
+prev=''
+for a in "$@"; do
+  if [ "$prev" = "--secret" ]; then name="$a"; fi
+  prev="$a"
+done
+[ -n "$name" ] || exit 0
+f="${DK_FAKE_GCLOUD_DIR:-/nonexistent}/$name"
+[ -f "$f" ] || exit 1
+cat "$f"

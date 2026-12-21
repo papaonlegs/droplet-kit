@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+# runners -- manage the self-hosted GitHub Actions runners in tmux.
+#
+#   runners start [repo]            start every runner (or just one repo's)
+#   runners stop  [repo]            stop every runner (or just one repo's)
+#   runners restart [repo]          stop then start
+#   runners status                  local tmux windows + GitHub-side state
+#   runners attach <agent>          attach to a session (detach with Ctrl-b d)
+#   runners logs <repo> <agent>     tail one runner's diagnostic log
+#   runners ls                      list configured runner directories
+#
+# Runners live in <runner-root>/<repo>-<agent> and run as this user, so jobs
+# reuse the local agent logins. Each runs in its own tmux window inside session
+# `<prefix>-<agent>`, wrapped in a restart loop so a crashed runner comes back
+# without intervention.
+#
+# These are tmux sessions, not services: after a reboot run `runners start`
+# again (or add the @reboot crontab line from the README).
+#
+# Rendered from droplet/runners by bin/setup-runners.sh and installed as
+# /usr/local/bin/runners.
+set -euo pipefail
+
+ROOT="@@RUNNER_ROOT@@"
+AGENTS="@@AGENTS@@"
+SESSION_PREFIX="@@SESSION_PREFIX@@"
+GITHUB_OWNER="@@GITHUB_OWNER@@"
+REPO_PREFIX="@@REPO_PREFIX@@"
+
+die() { echo "runners: $*" >&2; exit 1; }
+
+# Every configured runner directory, as "<repo> <agent>" lines.
+each_runner() {
+  [ -d "$ROOT" ] || return 0
+  local dir base agent
+  for dir in "$ROOT"/*; do
+    [ -f "$dir/.runner" ] || continue
+    base="$(basename "$dir")"
+    for agent in $AGENTS; do
+      case "$base" in
+        *-"$agent") echo "${base%-"$agent"} $agent" ;;
+      esac
+    done
+  done
+}
+
+session_for() { echo "$SESSION_PREFIX-$1"; }
+# tmux window name: the repo without the common prefix, e.g. acme-web -> web
+window_for() {
+  if [ -n "$REPO_PREFIX" ]; then echo "${1#"$REPO_PREFIX"}"; else echo "$1"; fi
+}
+runner_dir()  { echo "$ROOT/$1-$2"; }
+runner_name() { echo "$(hostname -s)-$1-$2"; }
+
+window_exists() {
+  tmux list-windows -t "$1" -F '#W' 2>/dev/null | grep -qx "$2"
+}
+
+ensure_session() {
+  local session="$1"
+  tmux has-session -t "$session" 2>/dev/null && return 0
+  tmux new-session -d -s "$session" -c "$HOME"
+  echo "created tmux session '$session'"
+}
+
+start_one() {
+  local repo="$1" agent="$2" dir session window
+  dir="$(runner_dir "$repo" "$agent")"
+  [ -f "$dir/.runner" ] || die "not configured: $dir (run bin/setup-runners.sh)"
+  session="$(session_for "$agent")"
+  window="$(window_for "$repo")"
+  ensure_session "$session"
+
+  if window_exists "$session" "$window"; then
+    echo "  $repo-$agent already running"
+    return 0
+  fi
+
+  # Restart loop: run.sh exits 0 on a graceful stop and non-zero on a crash;
+  # either way wait a moment and come back, so a transient failure self-heals.
+  tmux new-window -d -t "$session" -n "$window" -c "$dir" \
+    "while :; do ./run.sh; echo \"[runners] $repo-$agent exited (\$?), restarting in 10s -- Ctrl-b then & to kill this window\"; sleep 10; done"
+  echo "  started $repo-$agent  ($session:$window)"
+}
+
+stop_one() {
+  local repo="$1" agent="$2" session window
+  session="$(session_for "$agent")"
+  window="$(window_for "$repo")"
+  if window_exists "$session" "$window"; then
+    tmux kill-window -t "$session:$window"
+    echo "  stopped $repo-$agent"
+  else
+    echo "  $repo-$agent not running"
+  fi
+}
+
+status_one() {
+  local repo="$1" agent="$2" session window local_state remote
+  session="$(session_for "$agent")"
+  window="$(window_for "$repo")"
+  if window_exists "$session" "$window"; then local_state="up"; else local_state="down"; fi
+  if [ -n "$GITHUB_OWNER" ]; then
+    remote="$(gh api "/repos/$GITHUB_OWNER/$repo/actions/runners" \
+      --jq ".runners[] | select(.name==\"$(runner_name "$repo" "$agent")\") | .status + (if .busy then \"/busy\" else \"/idle\" end)" \
+      2>/dev/null || echo "unknown")"
+  else
+    remote="n/a"
+  fi
+  printf '%-24s %-10s %-8s %s\n' "$repo" "$agent" "$local_state" "${remote:-not registered}"
+}
+
+# Apply a function to every runner, or only those of one repo.
+for_each() {
+  local action="$1" only="${2:-}" found=false repo agent
+  while read -r repo agent; do
+    [ -n "$repo" ] || continue
+    if [ -n "$only" ] && [ "$repo" != "$only" ]; then continue; fi
+    found=true
+    "$action" "$repo" "$agent"
+  done <<EOF
+$(each_runner)
+EOF
+  $found || die "no runners configured${only:+ for $only} -- run bin/setup-runners.sh"
+}
+
+usage() { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# Test hook: source this file to unit-test the helpers above without dispatching.
+if [ "${DK_LIB_ONLY:-0}" = "1" ]; then return 0; fi
+
+cmd="${1:-help}"
+case "$cmd" in
+  start)   echo "starting runners..."; for_each start_one "${2:-}" ;;
+  stop)    echo "stopping runners..."; for_each stop_one  "${2:-}" ;;
+  restart) echo "stopping runners..."; for_each stop_one "${2:-}"
+           echo "starting runners..."; for_each start_one "${2:-}" ;;
+  ls)      each_runner | while read -r repo agent; do echo "$repo-$agent  ->  $ROOT/$repo-$agent"; done ;;
+  status)
+    printf '%-24s %-10s %-8s %s\n' RUNNER AGENT TMUX GITHUB
+    for_each status_one "${2:-}"
+    ;;
+  attach|a)
+    agent="${2:-}"
+    [ -n "$agent" ] || die "usage: runners attach <agent>"
+    exec tmux attach -t "$(session_for "$agent")"
+    ;;
+  logs)
+    repo="${2:-}"; agent="${3:-}"
+    { [ -n "$repo" ] && [ -n "$agent" ]; } || die "usage: runners logs <repo> <agent>"
+    dir="$(runner_dir "$repo" "$agent")/_diag"
+    [ -d "$dir" ] || die "no diagnostic logs yet at $dir"
+    # shellcheck disable=SC2012  # runner logs are ASCII names; -t ordering is the point
+    latest="$(ls -t "$dir"/Runner_*.log 2>/dev/null | head -1)"
+    [ -n "$latest" ] || die "no Runner_*.log in $dir"
+    exec tail -f "$latest"
+    ;;
+  help|-h|--help) usage ;;
+  *) usage; exit 1 ;;
+esac

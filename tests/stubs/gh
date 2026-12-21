@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Stub `gh`. Records every invocation, mints fake tokens and swallows writes.
+set -uo pipefail
+printf 'gh %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+
+case "${1:-}" in
+  auth)
+    case "${2:-}" in
+      status) [ "${DK_FAKE_GH_UNAUTH:-0}" = "1" ] && exit 1; exit 0 ;;
+      setup-git) exit 0 ;;
+      *) exit 0 ;;
+    esac
+    ;;
+  api)
+    # Repository visibility, for dk_require_private_repo. Defaults to private so
+    # existing tests keep passing; a test sets DK_FAKE_REPO_VISIBILITY to check
+    # that a public repository is refused, and to the empty string to check that
+    # an unreadable one is refused too (fail closed).
+    if printf '%s' "$*" | grep -qE '\.visibility'; then
+      printf '%s\n' "${DK_FAKE_REPO_VISIBILITY-private}"
+      exit 0
+    fi
+    # Registration / removal tokens come back as JSON or via -q .token
+    if printf '%s' "$*" | grep -q 'registration-token\|remove-token'; then
+      printf '%s\n' "${DK_FAKE_RUNNER_TOKEN:-FAKE-RUNNER-TOKEN}"
+      exit 0
+    fi
+    if printf '%s' "$*" | grep -q 'actions/runners'; then
+      printf '%s\n' "${DK_FAKE_RUNNER_STATUS:-online/idle}"
+      exit 0
+    fi
+    exit 0
+    ;;
+  secret)
+    # `gh secret set NAME --repo O/R` reads the value on stdin; record its
+    # length only, never the value itself.
+    if [ "${2:-}" = "set" ] && ! [ -t 0 ]; then
+      value="$(cat)"
+      printf 'gh-secret-bytes %s %s\n' "${3:-}" "${#value}" >> "${DK_STUB_LOG:-/dev/null}"
+    fi
+    exit 0
+    ;;
+  label|repo) exit 0 ;;
+  *) exit 0 ;;
+esac

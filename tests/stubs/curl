@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Stub `curl`: answers the actions/runner release query and "downloads" the
+# tarball by writing a placeholder file.
+set -uo pipefail
+printf 'curl %s\n' "$*" >> "${DK_STUB_LOG:-/dev/null}"
+
+out=''
+prev=''
+for a in "$@"; do
+  if [ "$prev" = "-o" ]; then out="$a"; fi
+  prev="$a"
+done
+
+# GitHub App installation token. Records that a JWT was presented (without
+# recording the JWT) so a test can assert the exchange happened, then answers
+# with a fake token.
+if printf '%s' "$*" | grep -q 'app/installations/.*/access_tokens'; then
+  printf 'curl-app-token-exchange\n' >> "${DK_STUB_LOG:-/dev/null}"
+  printf '{"token":"%s","expires_at":"2026-12-21T21:00:00Z"}\n' \
+    "${DK_FAKE_APP_TOKEN:-ghs_FAKE_INSTALLATION_TOKEN}"
+  exit 0
+fi
+
+if printf '%s' "$*" | grep -q 'releases/latest'; then
+  printf '{"tag_name":"%s"}\n' "${DK_FAKE_RUNNER_VERSION:-v2.999.0}"
+  exit 0
+fi
+
+if [ -n "$out" ]; then
+  mkdir -p "$(dirname "$out")"
+  printf 'fake-runner-tarball\n' > "$out"
+  exit 0
+fi
+exit 0

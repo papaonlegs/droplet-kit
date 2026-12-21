@@ -1,0 +1,51 @@
+# Example workflow: an issue labelled `agent-build` is implemented by an agent
+# on one of the droplet's self-hosted runners.
+#
+# This file is an EXAMPLE, not something droplet-kit installs. Copy the ones you
+# want into your own template directory (WORKFLOW_TEMPLATE_DIR, default
+# `templates/workflows/`) and run bin/install-workflows.sh.
+#
+# The two things droplet-kit actually determines here are the runner labels:
+#   [self-hosted, <RUNNER_LABEL>]            -- any agent's runner
+#   [self-hosted, <RUNNER_LABEL>, <agent>]   -- a specific agent's runner
+# with RUNNER_LABEL and the agent names coming from your droplet-kit.conf.
+name: Agent build
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  build:
+    if: github.event.label.name == 'agent-build'
+    # Replace `droplet-kit` with your RUNNER_LABEL, and `claude` with the agent.
+    runs-on: [self-hosted, droplet-kit, claude]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.AGENTS_GH_PAT }}
+
+      # Jobs run as the same user as the interactive tmux agents, with the
+      # agent CLIs already installed and logged in. Two consequences:
+      #   1. never `npm install -g` unconditionally -- guard on the binary;
+      #   2. never write the agent's credential files unconditionally, or a
+      #      CI run will clobber a live interactive login.
+      - name: Ensure the agent CLI is present
+        run: command -v claude >/dev/null || npm install -g @anthropic-ai/claude-code
+
+      - name: Implement the issue
+        env:
+          # Only used when no local login exists on the box.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ secrets.AGENTS_GH_PAT }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          echo "Implement issue #$ISSUE_NUMBER on branch claude/issue-$ISSUE_NUMBER"
+          # ...your agent invocation here...
