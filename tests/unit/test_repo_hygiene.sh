@@ -208,4 +208,16 @@ test_the_ci_workflow_is_valid_yaml_and_runs_the_suite() {
   assert_file_contains "$f" "bin/test.sh"
 }
 
+# An inverted rule was tried here --- "a fixture droplet name must come from a
+# fixed vocabulary" --- on the theory that the next client name cannot be banned
+# in advance. It was dropped: every formulation of it also flagged legitimate
+# strings (actions-runner, and ordinary test output), and a check that cries wolf
+# gets deleted by whoever hits it next, at which point it protects nothing.
+#
+# The control that remains is the ban list above, plus review. That is a weaker
+# guarantee and it is stated honestly rather than dressed up: a client name
+# reached this repository once, through a test fixture named after the
+# engagement it was written during.
+
+
 dk_run_tests
