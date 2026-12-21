@@ -71,7 +71,10 @@ runner_name() { printf '%s-%s-%s' "$HOSTNAME_SHORT" "$1" "$2"; }
 
 # ---------------------------------------------------------------- teardown
 if $remove; then
-  for repo in $REPOS; do
+  # $target_repos, not $REPOS: the positional argument was accepted and validated
+  # above and then ignored here, so `setup-runners.sh one-repo --remove`
+  # deregistered every repo's runner on the box and rm -rf'd their directories.
+  for repo in $target_repos; do
     for agent in $AGENTS; do
       dir="$(runner_dir "$repo" "$agent")"
       [ -f "$dir/.runner" ] || continue
@@ -117,6 +120,13 @@ fi
 # ---------------------------------------------------------------- register
 mkdir -p "$RUNNER_HOME"
 for repo in $target_repos; do
+  # Never touch a repository that is not private. At the top of the loop, before
+  # anything is downloaded or any directory is created --- a guard placed lower
+  # down still left an unpacked runner directory behind for a repo it refused.
+  # Per repo rather than once up front, so one flipped public between runs is
+  # still caught.
+  dk_require_private_repo "$GITHUB_OWNER/$repo"
+
   for agent in $AGENTS; do
     name="$(runner_name "$repo" "$agent")"
     dir="$(runner_dir "$repo" "$agent")"
@@ -153,7 +163,12 @@ done
 
 # ----------------------------------------------------------------- manager
 log "runners manager"
-RUNNERS_RENDERED="${TMPDIR:-/tmp}/droplet-kit-runners.$$"
+# mktemp, not a $$-predictable name: this file is handed to `sudo install` a few
+# lines down, so a local user who wins the race gets arbitrary content written
+# into /usr/local/bin as root --- and /usr/local/bin/runners is then run by the
+# agent user on every `runners start`.
+RUNNERS_RENDERED="$(mktemp "${TMPDIR:-/tmp}/droplet-kit-runners.XXXXXX")"
+trap 'rm -f "$RUNNERS_RENDERED"' EXIT INT TERM
 dk_render_runners_script > "$RUNNERS_RENDERED"
 dk_assert_rendered "runners" < "$RUNNERS_RENDERED"
 bash -n "$RUNNERS_RENDERED" || die "rendered runners script is not valid bash"

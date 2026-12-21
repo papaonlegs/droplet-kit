@@ -163,6 +163,16 @@ assert_called() {
 }
 
 # assert_not_called <name> [substring]
+# Every recorded `gh` invocation must be a read-only visibility probe. Used by
+# dry-run tests, which must not mutate anything but may legitimately check
+# whether a repository is private before saying what they would do.
+assert_no_mutating_gh() {
+  local bad
+  bad="$(dk_calls gh | grep -v 'api repos/[^ ]* -q .visibility' || true)"
+  [ -z "$bad" ] && return 0
+  _fail "a dry run made a mutating gh call" "calls were:" "$bad"
+}
+
 assert_not_called() {
   local calls
   calls="$(dk_calls "$1")"

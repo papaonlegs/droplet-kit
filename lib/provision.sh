@@ -118,9 +118,17 @@ AGENT
 REMOTE
 }
 
-# dk_provision_env_assignments -- the `VAR='...'` prefix handed to `bash -s` on
-# the droplet. Secrets are base64-encoded so newlines and quotes survive argv.
-dk_provision_env_assignments() {
+# dk_provision_env_exports -- `export VAR='...'` lines, written into the SAME
+# stdin pipe as the remote script rather than onto the remote command line.
+#
+# These used to be an argv prefix: `ssh host "ENV_B64=... bash -s"`. Base64 is
+# encoding, not protection, so the credential blob was then visible in the
+# droplet's own process list (`ps auxww`, /proc/<pid>/cmdline) and in the local
+# ssh process's argv. That matters because spinup is documented as re-runnable
+# against a live droplet --- at which point agent sessions and Actions jobs are
+# already running as the agent user and can simply read it. Over stdin they are
+# never an argument to anything.
+dk_provision_env_exports() {
   local env_b64 codex_auth_b64 openai_b64
   env_b64="$(b64 "$(dk_build_env_file)")"
   codex_auth_b64=''
@@ -130,7 +138,7 @@ dk_provision_env_assignments() {
     openai_b64="$(b64 "$(secret_opt openai-api-key)")"
   fi
 
-  printf "ENV_B64=%s CODEX_AUTH_B64=%s CODEX_OPENAI_KEY_B64=%s AGENT_USER=%s ENV_FILE=%s WORKSPACE=%s GITHUB_OWNER=%s REPOS=%s GIT_USER_NAME=%s GIT_USER_EMAIL=%s" \
+  printf "export ENV_B64=%s\nexport CODEX_AUTH_B64=%s\nexport CODEX_OPENAI_KEY_B64=%s\nexport AGENT_USER=%s\nexport ENV_FILE=%s\nexport WORKSPACE=%s\nexport GITHUB_OWNER=%s\nexport REPOS=%s\nexport GIT_USER_NAME=%s\nexport GIT_USER_EMAIL=%s\n" \
     "$(shquote "$env_b64")" \
     "$(shquote "$codex_auth_b64")" \
     "$(shquote "$openai_b64")" \

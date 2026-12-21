@@ -106,6 +106,37 @@ confirm() {
 }
 
 # run <cmd...> -- execute, or print the command when DK_DRY_RUN is truthy.
+# Refuse to touch a repository that is not private.
+#
+# This is the kit's central security assumption, and until now it existed only as
+# a sentence in the README. A self-hosted runner executes workflow code from any
+# fork's pull request, as the user it runs as --- which on this box holds the
+# GitHub PAT, both agent logins, root's SSH key (cloud-init copies it) and
+# passwordless sudo. One fork pull request against a public repository hands a
+# stranger all of it.
+#
+# Fail closed: if the visibility cannot be read, refuse. A security control that
+# proceeds when it cannot check is not a control.
+dk_require_private_repo() {
+  _drp_repo="$1"
+  _drp_why="${2:-attach a self-hosted runner to}"
+  _drp_vis="$(gh api "repos/$_drp_repo" -q .visibility 2>/dev/null || true)"
+  case "$_drp_vis" in
+    private|internal) return 0 ;;
+    "")
+      die "could not read the visibility of $_drp_repo (is gh authenticated, and does the token see this repo?) -- refusing to $_drp_why it without knowing" ;;
+    *)
+      die "refusing to $_drp_why $_drp_repo: it is $_drp_vis.
+
+A self-hosted runner executes workflow code from any fork's pull request, as the
+user it runs as. On this box that user holds the GitHub PAT, the agent logins,
+root's SSH key and passwordless sudo -- so one fork PR would hand all of it to a
+stranger.
+
+Make the repository private, or remove it from REPOS." ;;
+  esac
+}
+
 run() {
   if is_truthy "${DK_DRY_RUN:-0}"; then
     printf 'DRY-RUN:'

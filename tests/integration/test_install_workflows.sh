@@ -86,7 +86,10 @@ test_dry_run_changes_nothing_in_the_checkout() {
   assert_fail test -f "$DK_TMP/checkouts/acme-api/.github/workflows/agent-build.yml"
   assert_eq 1 "$(git -C "$DK_TMP/checkouts/acme-api" rev-list --count main)"
   assert_eq "" "$(git -C "$DK_TMP/checkouts/acme-api" status --porcelain)"
-  assert_not_called gh
+  # A dry run makes no MUTATING gh call. It does read each repository's
+  # visibility, because "I would refuse this one, it is public" is exactly the
+  # kind of thing a dry run exists to tell you, and a read changes nothing.
+  assert_no_mutating_gh
 }
 
 test_skips_a_repo_with_uncommitted_changes() {

@@ -144,45 +144,47 @@ test_remote_script_clones_each_repo_once() {
 }
 
 # -------------------------------------------------- env assignments
-test_provision_env_assignments_carry_base64_values() {
+test_provision_env_exports_carry_base64_values() {
   export DK_SECRET_GITHUB_PAT="ghp_x"
   export DK_SECRET_CLAUDE_CODE_OAUTH_TOKEN="oauth"
   local got env_b64 decoded
-  got="$(dk_provision_env_assignments)"
-  assert_contains "$got" "ENV_B64="
-  assert_contains "$got" "AGENT_USER='agent'"
-  assert_contains "$got" "ENV_FILE='/home/agent/.droplet-kit-env'"
-  assert_contains "$got" "WORKSPACE='/home/agent/work'"
+  got="$(dk_provision_env_exports)"
+  assert_contains "$got" "export ENV_B64="
+  assert_contains "$got" "export AGENT_USER='agent'"
+  assert_contains "$got" "export ENV_FILE='/home/agent/.droplet-kit-env'"
+  assert_contains "$got" "export WORKSPACE='/home/agent/work'"
   # The raw secret never appears in the clear.
   assert_not_contains "$got" "ghp_x"
   # ...but decodes back to the env file.
-  env_b64="$(printf '%s' "$got" | sed -n "s/^ENV_B64='\([^']*\)'.*/\1/p")"
+  env_b64="$(printf '%s' "$got" | sed -n "s/^export ENV_B64='\([^']*\)'$/\1/p")"
   decoded="$(unb64 "$env_b64")"
   assert_contains "$decoded" "export GH_TOKEN='ghp_x'"
 }
 
-test_provision_env_assignments_skip_codex_when_it_is_not_an_agent() {
+test_provision_env_exports_skip_codex_when_it_is_not_an_agent() {
   AGENTS="claude"
   export DK_SECRET_CODEX_AUTH_JSON='{"tokens":"secret"}'
   local got
-  got="$(dk_provision_env_assignments)"
-  assert_contains "$got" "CODEX_AUTH_B64=''"
+  got="$(dk_provision_env_exports)"
+  assert_contains "$got" "export CODEX_AUTH_B64=''"
 }
 
-test_provision_env_assignments_include_codex_auth_when_configured() {
+test_provision_env_exports_include_codex_auth_when_configured() {
   AGENTS="claude codex"
   export DK_SECRET_CODEX_AUTH_JSON='{"tokens":"secret"}'
   local got codex_b64
-  got="$(dk_provision_env_assignments)"
+  got="$(dk_provision_env_exports)"
   assert_not_contains "$got" '{"tokens":"secret"}'
-  codex_b64="$(printf '%s' "$got" | sed -n "s/.*CODEX_AUTH_B64='\([^']*\)'.*/\1/p")"
+  codex_b64="$(printf '%s' "$got" | sed -n "s/^export CODEX_AUTH_B64='\([^']*\)'$/\1/p")"
   assert_eq '{"tokens":"secret"}' "$(unb64 "$codex_b64")"
 }
 
-test_provision_env_assignments_are_a_valid_command_prefix() {
+test_provision_env_exports_survive_being_sourced_by_the_remote_shell() {
   export DK_SECRET_GITHUB_PAT="it's tricky"
-  # The assignments must survive being evaluated by a remote shell.
-  assert_ok eval "$(dk_provision_env_assignments) true"
+  # They are now the opening lines of the piped script rather than an argv
+  # prefix, so what matters is that a shell can evaluate them as statements.
+  assert_ok eval "$(dk_provision_env_exports)
+true"
 }
 
 # ------------------------------------------------------ readiness probe

@@ -12,6 +12,14 @@ case "${1:-}" in
     esac
     ;;
   api)
+    # Repository visibility, for dk_require_private_repo. Defaults to private so
+    # existing tests keep passing; a test sets DK_FAKE_REPO_VISIBILITY to check
+    # that a public repository is refused, and to the empty string to check that
+    # an unreadable one is refused too (fail closed).
+    if printf '%s' "$*" | grep -qE '\.visibility'; then
+      printf '%s\n' "${DK_FAKE_REPO_VISIBILITY-private}"
+      exit 0
+    fi
     # Registration / removal tokens come back as JSON or via -q .token
     if printf '%s' "$*" | grep -q 'registration-token\|remove-token'; then
       printf '%s\n' "${DK_FAKE_RUNNER_TOKEN:-FAKE-RUNNER-TOKEN}"

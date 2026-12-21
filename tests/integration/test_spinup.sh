@@ -98,14 +98,25 @@ test_pushes_the_provisioning_script_over_stdin() {
   assert_contains "$payload" 'su - "$AGENT_USER"'
 }
 
-test_passes_credentials_as_base64_environment_assignments() {
+test_credentials_are_never_an_argument_in_any_encoding() {
+  # This used to assert only that the PLAINTEXT token was absent from argv,
+  # which was true and misleading: the base64 of that exact token was an
+  # argument, and base64 is encoding, not protection. It was therefore readable
+  # in the droplet's own process list -- including during a re-provision of a
+  # live box, while agent sessions and Actions jobs are running as that user.
   spinup
-  assert_called ssh "ENV_B64="
-  assert_called ssh "AGENT_USER='agent'"
-  assert_called ssh "REPOS='acme-api acme-web'"
-  # The plaintext token is never an argument.
-  assert_not_called ssh "ghp_fake"
-  assert_not_called ssh "claude-oauth-fake"
+  local argv
+  argv="$(dk_calls ssh)"
+
+  # Nothing credential-shaped on the command line, encoded or otherwise.
+  assert_not_contains "$argv" "ghp_fake"
+  assert_not_contains "$argv" "claude-oauth-fake"
+  assert_not_contains "$argv" "ENV_B64"
+  assert_not_contains "$argv" "CODEX_AUTH_B64"
+  assert_not_contains "$argv" "$(printf 'ghp_fake' | base64 | tr -d '\n')"
+
+  # The remote command is now just a shell reading its script from stdin.
+  assert_called ssh "bash -s"
 }
 
 test_the_user_data_never_carries_a_secret() {

@@ -177,7 +177,10 @@ fi
 
 # ---------------------------------------------- push credentials (via SSH)
 log "Configuring credentials and cloning repos on the droplet"
-"${SSH[@]}" "$(dk_provision_env_assignments) bash -s" <<REMOTE
+# `bash -s` alone: the credentials are the first lines of the piped script, not
+# an argv prefix, so they never reach the remote or local process list.
+"${SSH[@]}" "bash -s" <<REMOTE
+$(dk_provision_env_exports)
 $(dk_remote_provision_script)
 REMOTE
 

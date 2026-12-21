@@ -66,6 +66,9 @@ dry_run=false
 is_truthy "${DK_DRY_RUN:-0}" && dry_run=true
 
 for repo in $target_repos; do
+  # These workflows run on the self-hosted runners, so the same visibility
+  # rule applies to installing them.
+  dk_require_private_repo "$GITHUB_OWNER/$repo" "install agent workflows into"
   dir="$DK_CHECKOUT_DIR/$repo"
   if [ ! -d "$dir/.git" ]; then
     warn "skipping $repo -- $dir is not a git checkout"

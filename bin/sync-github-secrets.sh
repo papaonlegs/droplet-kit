@@ -69,6 +69,9 @@ info "Reading secrets from the ${SECRET_BACKEND} backend..."
 set_count=0
 for repo in $target_repos; do
   log "$GITHUB_OWNER/$repo"
+  # A PAT pushed into a public repository's Actions secrets can be read by
+  # anyone who can push a one-line workflow. Same visibility rule as the runners.
+  dk_require_private_repo "$GITHUB_OWNER/$repo" "push secrets into"
   for pair in $GITHUB_SECRET_MAP; do
     name="${pair%%=*}"
     logical="${pair#*=}"

@@ -147,4 +147,65 @@ test_fails_when_gh_is_not_authenticated() {
   assert_not_called curl
 }
 
+# ---------------------------------------------- repository visibility (H1)
+#
+# A self-hosted runner executes workflow code from any fork's pull request, as
+# the user it runs as --- which on this box holds the GitHub PAT, both agent
+# logins, root's SSH key and passwordless sudo. Attaching one to a public
+# repository hands all of that to whoever opens a PR. Until this guard existed
+# the rule was a sentence in the README's "what it deliberately does not do".
+
+test_refuses_to_attach_a_runner_to_a_public_repo() {
+  DK_FAKE_REPO_VISIBILITY=public setup_runners --version 2.300.0
+  assert_ne 0 "$status" "a public repo must be refused"
+  assert_contains "$out" "refusing to attach a self-hosted runner to acme/acme-api"
+  assert_contains "$out" "public"
+  # The decisive assertion: no registration token was ever minted.
+  assert_not_called gh "registration-token"
+  assert_fail test -d "$(runner_root)/acme-api-claude"
+}
+
+test_refuses_when_the_visibility_cannot_be_read() {
+  # Fail closed. A control that proceeds when it cannot check is not a control.
+  DK_FAKE_REPO_VISIBILITY='' setup_runners --version 2.300.0
+  assert_ne 0 "$status" "an unreadable visibility must be refused"
+  assert_contains "$out" "could not read the visibility"
+  assert_not_called gh "registration-token"
+}
+
+test_an_internal_repo_is_allowed() {
+  # GitHub Enterprise "internal" is not world-readable, so it is acceptable.
+  DK_FAKE_REPO_VISIBILITY=internal setup_runners --version 2.300.0
+  assert_eq 0 "$status" "$out"
+  assert_called gh "registration-token"
+}
+
+test_the_check_runs_per_repo_not_once_up_front() {
+  # So a repository flipped public between runs is still caught. With the probe
+  # answering "public" every call, nothing registers at all.
+  DK_FAKE_REPO_VISIBILITY=public setup_runners acme-web --version 2.300.0
+  assert_ne 0 "$status"
+  assert_not_called gh "registration-token"
+}
+
+# ------------------------------------------------------ --remove scope (M2)
+
+test_remove_honours_the_repo_argument() {
+  # `for repo in $REPOS` ignored the validated positional argument, so removing
+  # one repo's runner deregistered every repo on the box and rm -rf'd their
+  # directories --- taking down CI for repos the operator never named.
+  setup_runners --version 2.300.0
+  assert_eq 0 "$status" "$out"
+  assert_ok test -d "$(runner_root)/acme-api-claude"
+  assert_ok test -d "$(runner_root)/acme-web-claude"
+
+  setup_runners acme-api --remove
+  assert_eq 0 "$status" "$out"
+  assert_fail test -d "$(runner_root)/acme-api-claude"
+  assert_fail test -d "$(runner_root)/acme-api-codex"
+  # The repo that was not named must be untouched.
+  assert_ok test -d "$(runner_root)/acme-web-claude"
+  assert_ok test -d "$(runner_root)/acme-web-codex"
+}
+
 dk_run_tests
