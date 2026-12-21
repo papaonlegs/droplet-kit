@@ -41,16 +41,17 @@ run the scripts — so the normal route is a clone. For a client engagement, pin
 release rather than tracking `main`, so the box you build next month is built the
 same way:
 
-This repository is **private**, so the plain `archive/refs/tags/…` URL returns
-404 without credentials. Use either:
+```bash
+curl -fsSL https://github.com/papaonlegs/droplet-kit/archive/refs/tags/v0.1.1.tar.gz | tar xz
+cd droplet-kit-0.1.1
+```
+
+A shallow clone at the tag works too, and is the route to use while the
+repository is private — the `archive/refs/tags/…` URL returns 404 without
+credentials:
 
 ```bash
-# the release asset, via an authenticated gh
-gh release download v0.1.0 --repo papaonlegs/droplet-kit
-tar xzf droplet-kit-0.1.0.tar.gz && cd droplet-kit-0.1.0
-
-# or a shallow clone at the tag
-git clone --branch v0.1.0 --depth 1 git@github.com:papaonlegs/droplet-kit.git
+git clone --branch v0.1.1 --depth 1 https://github.com/papaonlegs/droplet-kit.git
 ```
 
 `bin/doctor.sh` prints the version it is running, which is the answer to

@@ -75,12 +75,27 @@ test_no_tailnet_or_private_hostname_is_committed() {
   assert_not_contains "$text" "tailffa"
 }
 
-test_no_project_specific_names_are_committed() {
-  # The kit is extracted from a project-specific tool; nothing of that project
-  # may remain. Grep is case-insensitive on purpose.
+test_no_other_project_names_are_committed() {
+  # The kit was extracted from a project-specific tool; nothing of THAT project
+  # may remain. Case-insensitive on purpose.
   local hits
-  hits="$(repo_text | grep -ciE 'projectone|projecttwo|papaonlegs' || true)"
-  assert_eq 0 "$hits" "a project-specific name is still committed"
+  hits="$(repo_text | grep -ciE 'projectone|projecttwo|projectthree' || true)"
+  assert_eq 0 "$hits" "another project's name is still committed"
+}
+
+test_the_owner_name_appears_only_in_this_repository_own_url() {
+  # `papaonlegs` was banned outright, which also forbade the kit linking to its
+  # own home --- so the README could not tell anyone where to get it. The thing
+  # worth preventing is a reference to the owner's OTHER repositories, paths or
+  # addresses, not the canonical URL of this one.
+  local stray
+  stray="$(repo_text \
+    | grep -oiE '[^[:space:]"'"'"'`]*papaonlegs[^[:space:]"'"'"'`]*' \
+    | grep -viE '^https://github\.com/papaonlegs/droplet-kit' \
+    | grep -viE '^git@github\.com:papaonlegs/droplet-kit' \
+    | grep -viE '^papaonlegs/droplet-kit$' \
+    | sort -u || true)"
+  assert_eq "" "$stray" "the owner name appears somewhere other than this repo's own URL"
 }
 
 test_no_real_looking_email_is_committed_outside_examples() {
