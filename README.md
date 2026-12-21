@@ -25,7 +25,7 @@ bin/destroy-droplet.sh        # tear it down
 | Step | What happens |
 |---|---|
 | **Provision** | `bin/spinup-droplet.sh` renders `droplet/cloud-init.yaml.tmpl` and hands it to `doctl` as user-data: an unprivileged agent user with passwordless sudo, Node, tmux, `jq`/`ripgrep`/build tools, the GitHub CLI, your agent CLIs from npm, and the `agents` session manager at `/usr/local/bin/agents`. |
-| **Authenticate** | Credentials are read from your secret backend and pushed **over the SSH session afterwards** — base64 on the command line, decoded into `~/.droplet-kit-env` (mode 600) and `~/.codex/auth.json`. DigitalOcean user-data is readable through the droplet's metadata API, so nothing secret is ever put there. |
+| **Authenticate** | Credentials are read from your secret backend and pushed **over the SSH session afterwards** — base64, written into the same stdin pipe as the provisioning script rather than onto its command line, then decoded into `~/.droplet-kit-env` (mode 600) and `~/.codex/auth.json`. They are never an argument to anything, so they never appear in the droplet's process list. DigitalOcean user-data is readable through the droplet's metadata API, so nothing secret is ever put there. |
 | **Clone** | Each configured repo is cloned into the agent's workspace with `gh`, using a `GH_TOKEN` exported from the env file (not `gh auth login`, whose validation demands scopes a minimal PAT deliberately lacks). |
 | **Run CI on the box** | `bin/setup-runners.sh` registers one self-hosted runner per (repo × agent), labelled `<RUNNER_LABEL>,<agent>`, and installs the `runners` supervisor. Long agent builds then run on your droplet instead of burning GitHub-hosted minutes. |
 | **Supervise** | `runners start` launches every runner in a tmux window inside session `<RUNNER_LABEL>-<agent>`, each wrapped in a restart loop. `runners status` shows local tmux state next to GitHub's online/busy view. |
@@ -87,7 +87,8 @@ Credentials are addressed by **logical name** and resolved through
 | Logical name | What it is | Required |
 |---|---|---|
 | `do-token` | DigitalOcean PAT with **write** scope | yes |
-| `github-pat` | GitHub PAT (`repo`, `workflow`) | when `REPOS` is set |
+| `github-app-id` + `github-app-installation-id` + `github-app-private-key` | **Preferred.** A GitHub App; the kit mints a short-lived installation token from these. | one of these two, when `REPOS` is set |
+| `github-pat` | A personal access token. Still works, but see below. | ↑ fallback |
 | `claude-code-oauth-token` | long-lived Claude Code token (`claude setup-token`) | one of these two, if `claude` is in `AGENTS` |
 | `anthropic-api-key` | `sk-ant-…` API key | ↑ fallback |
 | `codex-auth-json` | contents of `~/.codex/auth.json` after `codex login` | one of these two, if `codex` is in `AGENTS` |
@@ -97,6 +98,38 @@ The subscription credentials are preferred over the API keys, so agent runs bill
 your Claude/ChatGPT plans; the API keys are the automatic fallback. Secret
 *values* are never logged, never written into the repo, and never placed in
 cloud-init.
+
+
+### About the GitHub credential
+
+The kit prefers a **GitHub App** and falls back to a PAT. The difference is not
+cosmetic:
+
+| | Classic PAT (`repo`, `workflow`) | App installation token |
+|---|---|---|
+| Reach | **every repository the account can see** | only where the App is installed |
+| Lifetime | until revoked | about an hour |
+| Identity | you | the App, revocable on its own |
+| In a repo's Actions secrets | readable by anyone with write access, and account-wide | short-lived, and you can mint per-run instead |
+
+**Where the private key lives is the part worth thinking about.** The App's key
+can mint installation tokens indefinitely, so it is a *more* valuable secret
+than a PAT, not a less valuable one. This kit therefore mints the token on
+**your** machine during provisioning and pushes only the token — which is dead
+within the hour, long after the clone step it exists for. The key never reaches
+the droplet, and there is a test asserting exactly that.
+
+The consequence, stated plainly: the droplet's `GH_TOKEN` **expires**. Cloning
+at provision time works; a push from the box a day later will not. If the box
+genuinely needs ongoing write access, either re-run `spinup-droplet.sh` (which
+mints a fresh token), or let the agents use their own GitHub auth. Putting the
+App key on the box to auto-refresh is possible but means a stranger with box
+access can mint tokens forever — which is worse than the PAT you were trying to
+get away from, so the kit does not do it for you.
+
+For workflows that need to trigger other workflows — `GITHUB_TOKEN` deliberately
+cannot — use [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
+inside the workflow rather than storing a long-lived credential in repo secrets.
 
 ## Commands
 

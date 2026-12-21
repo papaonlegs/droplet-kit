@@ -11,8 +11,23 @@ keys_file="${DK_FAKE_SSH_KEYS:-}"
 case "$1 $2 $3" in
   "compute droplet list")
     [ -n "$droplets_file" ] && [ -f "$droplets_file" ] || exit 0
+    # Lines are "<name> <ipv4> [size] [created]". A --tag-name query answers from
+    # $DK_FAKE_TAGGED_DROPLETS when set, so a test can model droplets that carry
+    # the tag but are not the configured one --- i.e. orphans.
+    if printf '%s' "$*" | grep -q -- '--tag-name'; then
+      tagged="${DK_FAKE_TAGGED_DROPLETS:-$droplets_file}"
+      [ -f "$tagged" ] || exit 0
+      if printf '%s' "$*" | grep -q 'Name,Size,Created'; then
+        awk '{printf "%s %s %s\n", $1, ($3 == "" ? "s-2vcpu-4gb" : $3), ($4 == "" ? "2026-12-01T00:00:00Z" : $4)}' "$tagged"
+      elif printf '%s' "$*" | grep -q 'Name,PublicIPv4'; then
+        awk '{print $1, $2}' "$tagged"
+      else
+        awk '{print $1}' "$tagged"
+      fi
+      exit 0
+    fi
     if printf '%s' "$*" | grep -q 'Name,PublicIPv4'; then
-      cat "$droplets_file"
+      awk '{print $1, $2}' "$droplets_file"
     else
       awk '{print $1}' "$droplets_file"
     fi

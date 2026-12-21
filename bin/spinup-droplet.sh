@@ -30,6 +30,8 @@ DK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$DK_ROOT/lib/config.sh"
 # shellcheck source=lib/secrets.sh
 . "$DK_ROOT/lib/secrets.sh"
+# shellcheck source=lib/github_app.sh
+. "$DK_ROOT/lib/github_app.sh"
 # shellcheck source=lib/render.sh
 . "$DK_ROOT/lib/render.sh"
 # shellcheck source=lib/provision.sh
@@ -91,8 +93,11 @@ fi
 log "Resolving credentials (${SECRET_BACKEND} backend)"
 DIGITALOCEAN_ACCESS_TOKEN="$(secret do-token)"
 export DIGITALOCEAN_ACCESS_TOKEN
-if [ -n "$REPOS" ] && ! secret_exists github-pat; then
-  die "cloning $REPOS needs the 'github-pat' secret (see README: Configuration)"
+if [ -n "$REPOS" ] && [ "$(dk_github_token_kind)" = none ]; then
+  die "cloning $REPOS needs a GitHub credential: either the three App secrets
+  (github-app-id, github-app-installation-id, github-app-private-key) --- preferred,
+  because an installation token is repo-scoped and expires in an hour --- or
+  'github-pat'. See README: Configuration."
 fi
 # shellcheck disable=SC2086  # AGENTS is a deliberate word list
 check_agent_credentials $AGENTS
@@ -212,3 +217,8 @@ cat <<EOF
   Sessions keep running after you disconnect. Destroy the box with:
     bin/destroy-droplet.sh $DROPLET_NAME
 EOF
+
+# Anything else carrying this tag is still billing. Said here because the
+# operator is already looking at droplet output, not in a command they would
+# have to know to run.
+dk_warn_orphans

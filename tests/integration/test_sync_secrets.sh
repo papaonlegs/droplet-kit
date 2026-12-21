@@ -38,9 +38,31 @@ test_sets_every_mapped_secret_on_every_repo() {
   assert_eq 0 "$status" "$out"
   assert_called gh "secret set CLAUDE_CODE_OAUTH_TOKEN --repo acme/acme-api"
   assert_called gh "secret set CODEX_AUTH_JSON --repo acme/acme-api"
-  assert_called gh "secret set AGENTS_GH_PAT --repo acme/acme-api"
   assert_called gh "secret set CLAUDE_CODE_OAUTH_TOKEN --repo acme/acme-web"
-  assert_eq 6 "$(dk_calls gh | grep -c 'secret set')" "3 present secrets x 2 repos"
+  assert_eq 4 "$(dk_calls gh | grep -c 'secret set')" "2 present secrets x 2 repos"
+}
+
+test_the_github_pat_is_not_mirrored_by_default() {
+  # A GitHub credential in a repo's Actions secrets can be read back by anyone
+  # with write access to that repo, using a one-line workflow. For a classic PAT
+  # scoped repo+workflow that is account-wide, so it is opt-in, not a default.
+  sync
+  assert_eq 0 "$status" "$out"
+  assert_not_called gh "secret set AGENTS_GH_PAT"
+}
+
+test_the_github_pat_is_mirrored_when_asked_for_explicitly() {
+  dk_write_config >/dev/null <<EOF
+GITHUB_OWNER=acme
+REPOS="acme-api acme-web"
+SECRET_BACKEND=file
+SECRET_DIR=$DK_TMP/secrets
+SECRET_PREFIX=agents-
+GITHUB_SECRET_MAP="AGENTS_GH_PAT=github-pat"
+EOF
+  sync
+  assert_eq 0 "$status" "$out"
+  assert_called gh "secret set AGENTS_GH_PAT --repo acme/acme-api"
 }
 
 test_passes_the_value_on_stdin_not_on_the_command_line() {

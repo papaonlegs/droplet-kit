@@ -95,7 +95,12 @@ dk_config_defaults() {
 
   EXTRA_UPLOADS=""
   EXTRA_ENV_SECRETS=""
-  GITHUB_SECRET_MAP="CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token CODEX_AUTH_JSON=codex-auth-json ANTHROPIC_API_KEY=anthropic-api-key OPENAI_API_KEY=openai-api-key AGENTS_GH_PAT=github-pat"
+  # AGENTS_GH_PAT is deliberately absent. Mirroring a GitHub credential into every
+  # repo's Actions secrets lets anyone with write access to any one of them read
+  # it back with a one-line workflow --- which for a classic PAT scoped
+  # `repo`+`workflow` is account-wide. Opt in explicitly if workflows must
+  # trigger other workflows, preferring a GitHub App token or a fine-grained PAT.
+  GITHUB_SECRET_MAP="CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token CODEX_AUTH_JSON=codex-auth-json ANTHROPIC_API_KEY=anthropic-api-key OPENAI_API_KEY=openai-api-key"
 
   WORKFLOW_TEMPLATE_DIR="$DK_ROOT/templates/workflows"
   WORKFLOW_LABELS=""

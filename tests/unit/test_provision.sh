@@ -14,13 +14,20 @@
 
 dk_setup() {
   dk_reset_config_env
+  # curl is stubbed for the GitHub App token exchange; openssl is real, so the
+  # JWT below is genuinely signed.
+  dk_use_stubs curl
   dk_load_config "$DROPLET_KIT_CONFIG"
+  # shellcheck source=lib/github_app.sh
+  . "$DK_ROOT/lib/github_app.sh"
   # shellcheck source=lib/provision.sh
   . "$DK_ROOT/lib/provision.sh"
   SECRET_BACKEND="env"
   unset DK_SECRET_DO_TOKEN DK_SECRET_GITHUB_PAT DK_SECRET_ANTHROPIC_API_KEY \
         DK_SECRET_OPENAI_API_KEY DK_SECRET_CLAUDE_CODE_OAUTH_TOKEN \
-        DK_SECRET_CODEX_AUTH_JSON 2>/dev/null || true
+        DK_SECRET_CODEX_AUTH_JSON DK_SECRET_GITHUB_APP_ID \
+        DK_SECRET_GITHUB_APP_INSTALLATION_ID DK_SECRET_GITHUB_APP_PRIVATE_KEY \
+        2>/dev/null || true
 }
 
 # ------------------------------------------------------------- shquote
@@ -185,6 +192,84 @@ test_provision_env_exports_survive_being_sourced_by_the_remote_shell() {
   # prefix, so what matters is that a shell can evaluate them as statements.
   assert_ok eval "$(dk_provision_env_exports)
 true"
+}
+
+# ------------------------------------------------ GitHub App credential
+#
+# A classic PAT scoped repo+workflow is account-wide and lives until revoked. An
+# App installation token is scoped to the App's repositories and expires in about
+# an hour. The App's private key is the more valuable secret of the two, so it is
+# minted HERE, on the operator's machine, and only the token goes to the droplet.
+
+app_fixture() {
+  # A real throwaway key: the JWT is genuinely signed, so a malformed PEM or a
+  # broken base64url would fail here rather than in production.
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+    -out "$DK_TMP/app.pem" 2>/dev/null
+  export DK_SECRET_GITHUB_APP_ID="123456"
+  export DK_SECRET_GITHUB_APP_INSTALLATION_ID="7891011"
+  DK_SECRET_GITHUB_APP_PRIVATE_KEY="$(cat "$DK_TMP/app.pem")"
+  export DK_SECRET_GITHUB_APP_PRIVATE_KEY
+}
+
+test_the_app_is_preferred_over_a_pat() {
+  app_fixture
+  export DK_SECRET_GITHUB_PAT="ghp_should_not_be_used"
+  local got env_b64 decoded
+  got="$(dk_provision_env_exports)"
+  env_b64="$(printf '%s' "$got" | sed -n "s/^export ENV_B64='\([^']*\)'$/\1/p")"
+  decoded="$(unb64 "$env_b64")"
+  assert_contains "$decoded" "ghs_FAKE_INSTALLATION_TOKEN"
+  assert_not_contains "$decoded" "ghp_should_not_be_used"
+}
+
+test_the_app_private_key_never_reaches_the_droplet() {
+  # The decisive property. The key can mint tokens for the installation
+  # indefinitely, so it must not travel with the short-lived token it produced.
+  app_fixture
+  local got env_b64 decoded
+  got="$(dk_provision_env_exports)"
+  assert_not_contains "$got" "BEGIN PRIVATE KEY"
+  assert_not_contains "$got" "BEGIN RSA PRIVATE KEY"
+  env_b64="$(printf '%s' "$got" | sed -n "s/^export ENV_B64='\([^']*\)'$/\1/p")"
+  decoded="$(unb64 "$env_b64")"
+  assert_not_contains "$decoded" "PRIVATE KEY"
+  assert_not_contains "$decoded" "123456"
+}
+
+test_an_app_token_is_actually_exchanged_for() {
+  app_fixture
+  dk_provision_env_exports >/dev/null
+  assert_called curl "app/installations/7891011/access_tokens"
+}
+
+test_the_jwt_is_not_in_the_process_list() {
+  # It goes to curl in a header FILE (-H @file), not on the command line, so it
+  # is not readable from another process while the request is in flight.
+  app_fixture
+  dk_provision_env_exports >/dev/null
+  local calls
+  calls="$(dk_calls curl)"
+  assert_contains "$calls" "-H @"
+  assert_not_contains "$calls" "Authorization: Bearer ey"
+}
+
+test_it_falls_back_to_a_pat_when_no_app_is_configured() {
+  export DK_SECRET_GITHUB_PAT="ghp_fallback"
+  local got env_b64 decoded
+  got="$(dk_provision_env_exports)"
+  env_b64="$(printf '%s' "$got" | sed -n "s/^export ENV_B64='\([^']*\)'$/\1/p")"
+  decoded="$(unb64 "$env_b64")"
+  assert_contains "$decoded" "ghp_fallback"
+  assert_not_called curl "access_tokens"
+}
+
+test_the_credential_kind_is_reported() {
+  assert_eq none "$(dk_github_token_kind)"
+  export DK_SECRET_GITHUB_PAT="ghp_x"
+  assert_eq pat "$(dk_github_token_kind)"
+  app_fixture
+  assert_eq app "$(dk_github_token_kind)"
 }
 
 # ------------------------------------------------------ readiness probe

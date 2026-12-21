@@ -223,11 +223,11 @@ test_fails_when_an_agent_has_no_credential() {
   assert_not_called doctl "droplet create"
 }
 
-test_fails_when_repos_are_configured_without_a_github_pat() {
+test_fails_when_repos_are_configured_without_any_github_credential() {
   unset DK_SECRET_GITHUB_PAT
   spinup
   assert_ne 0 "$status"
-  assert_contains "$out" "needs the 'github-pat' secret"
+  assert_contains "$out" "needs a GitHub credential"
 }
 
 test_fails_when_the_readiness_probe_does_not_pass() {

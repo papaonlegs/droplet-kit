@@ -90,4 +90,28 @@ SECRET_DIR=~/.config/droplet-kit/secrets
 
 # Which GitHub Actions secrets bin/sync-github-secrets.sh mirrors, as
 # ACTIONS_SECRET_NAME=<logical-secret-name>. Absent secrets are skipped.
-GITHUB_SECRET_MAP="CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token CODEX_AUTH_JSON=codex-auth-json ANTHROPIC_API_KEY=anthropic-api-key OPENAI_API_KEY=openai-api-key AGENTS_GH_PAT=github-pat"
+# GitHub credential. Prefer a GitHub App over a personal access token:
+#
+#   github-app-id                 the App's numeric id
+#   github-app-installation-id    the installation on your org/account
+#   github-app-private-key        the PEM, contents not path
+#
+# An installation token is scoped to the repositories the App is installed on and
+# expires in about an hour, where a classic PAT scoped `repo`+`workflow` reaches
+# every repository the account can see and lives until revoked. The kit mints the
+# token on YOUR machine and pushes only the token, so the private key --- which can
+# mint tokens indefinitely, and is therefore the more valuable secret --- never
+# reaches the droplet.
+#
+# `github-pat` still works if you have not set an App up yet; spinup says which
+# of the two it used.
+
+# AGENTS_GH_PAT is deliberately NOT here. Mirroring a GitHub credential into every
+# repo's Actions secrets means anyone with write access to any one of them can
+# read it back with a one-line workflow -- which, for a classic PAT scoped
+# `repo`+`workflow`, is account-wide access. Add it only if your workflows need
+# to trigger other workflows (GITHUB_TOKEN deliberately cannot), and then prefer
+# a GitHub App installation token or a fine-grained PAT scoped to these repos:
+#
+#   GITHUB_SECRET_MAP="... AGENTS_GH_PAT=github-pat"
+GITHUB_SECRET_MAP="CLAUDE_CODE_OAUTH_TOKEN=claude-code-oauth-token CODEX_AUTH_JSON=codex-auth-json ANTHROPIC_API_KEY=anthropic-api-key OPENAI_API_KEY=openai-api-key"

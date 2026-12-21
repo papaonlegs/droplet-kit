@@ -21,7 +21,7 @@ DK_SECRETS_SOURCED=1
 
 # The logical credentials the kit knows about.
 # shellcheck disable=SC2034  # read by bin/doctor.sh and the test suite
-DK_SECRET_NAMES="do-token github-pat anthropic-api-key openai-api-key claude-code-oauth-token codex-auth-json"
+DK_SECRET_NAMES="do-token github-pat github-app-id github-app-installation-id github-app-private-key anthropic-api-key openai-api-key claude-code-oauth-token codex-auth-json"
 
 # secret_physical_name <logical> -- the backend-side identifier.
 secret_physical_name() {

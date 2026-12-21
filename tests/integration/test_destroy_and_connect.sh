@@ -34,6 +34,96 @@ EOF
 destroy() { capture "$DK_ROOT/bin/destroy-droplet.sh" "$@"; }
 connect() { capture "$DK_ROOT/bin/connect-droplet.sh" "$@"; }
 
+# ------------------------------------------------- orphaned droplets (M3)
+#
+# `destroy` only ever deleted one droplet, matched by name. Anything created
+# under a different name --- `spinup-droplet.sh forgd-scratch`, say --- kept
+# billing forever, and no command in the kit could list it. A forgotten droplet
+# is the most expensive way this goes wrong, and it was entirely silent.
+
+orphan_fixture() {
+  # Three tagged droplets: the configured one, and two that are not.
+  export DK_FAKE_TAGGED_DROPLETS="$DK_TMP/tagged"
+  cat > "$DK_FAKE_TAGGED_DROPLETS" <<EOF
+test-box 203.0.113.10 s-2vcpu-4gb 2026-12-01T00:00:00Z
+forgd-scratch 203.0.113.11 s-4vcpu-8gb 2026-12-09T00:00:00Z
+old-experiment 203.0.113.12 s-1vcpu-2gb 2026-11-02T00:00:00Z
+EOF
+  cp "$DK_FAKE_TAGGED_DROPLETS" "$DK_FAKE_DROPLETS"
+}
+
+test_orphans_lists_them_before_asking() {
+  orphan_fixture
+  destroy --orphans --yes
+  assert_eq 0 "$status" "$out"
+  # Named, sized and dated, so the operator can judge --- a sweep that asks
+  # "are you sure?" without saying what it would delete is not a confirmation.
+  assert_contains "$out" "forgd-scratch"
+  assert_contains "$out" "s-4vcpu-8gb"
+  assert_contains "$out" "2026-12-09"
+}
+
+test_orphans_deletes_only_the_droplets_that_are_not_configured() {
+  orphan_fixture
+  destroy --orphans --yes
+  assert_eq 0 "$status" "$out"
+  assert_called doctl "droplet delete forgd-scratch"
+  assert_called doctl "droplet delete old-experiment"
+  # The configured droplet is explicitly not an orphan.
+  assert_not_called doctl "droplet delete test-box"
+  assert_eq 2 "$(dk_calls doctl | grep -c 'droplet delete')"
+}
+
+test_all_deletes_every_tagged_droplet_including_the_configured_one() {
+  orphan_fixture
+  destroy --all --yes
+  assert_eq 0 "$status" "$out"
+  assert_called doctl "droplet delete test-box"
+  assert_called doctl "droplet delete forgd-scratch"
+  assert_called doctl "droplet delete old-experiment"
+  assert_eq 3 "$(dk_calls doctl | grep -c 'droplet delete')"
+}
+
+test_a_sweep_with_nothing_tagged_exits_cleanly() {
+  export DK_FAKE_TAGGED_DROPLETS="$DK_TMP/tagged"
+  : > "$DK_FAKE_TAGGED_DROPLETS"
+  destroy --orphans --yes
+  assert_eq 0 "$status" "$out"
+  assert_contains "$out" "Nothing tagged"
+  assert_not_called doctl "droplet delete"
+}
+
+test_a_sweep_declines_without_confirmation() {
+  orphan_fixture
+  # confirm() reads from stdin. The harness's capture() does not redirect it, so
+  # this closes it explicitly --- otherwise the read inherits the runner's stdin
+  # and the suite hangs rather than failing.
+  destroy --orphans </dev/null
+  assert_ne 0 "$status"
+  assert_not_called doctl "droplet delete"
+}
+
+test_destroying_one_droplet_still_raises_the_others() {
+  # The operator is already tearing down, so this is the moment to mention that
+  # something else is still running --- not a command they must know to run.
+  orphan_fixture
+  destroy --yes
+  assert_eq 0 "$status" "$out"
+  assert_called doctl "droplet delete test-box"
+  assert_contains "$out" "carry the tag"
+  assert_contains "$out" "forgd-scratch"
+  assert_contains "$out" "bin/destroy-droplet.sh --orphans"
+}
+
+test_a_missing_droplet_still_raises_the_others() {
+  orphan_fixture
+  : > "$DK_FAKE_DROPLETS"   # the configured one is gone, the orphans are not
+  destroy --yes
+  assert_eq 0 "$status" "$out"
+  assert_contains "$out" "No droplet named 'test-box'"
+  assert_contains "$out" "carry the tag"
+}
+
 # ----------------------------------------------------------- destroy
 test_destroy_is_a_no_op_when_the_droplet_does_not_exist() {
   destroy --yes

@@ -15,6 +15,8 @@ DK_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 . "$DK_ROOT/lib/config.sh"
 # shellcheck source=lib/secrets.sh
 . "$DK_ROOT/lib/secrets.sh"
+# shellcheck source=lib/github_app.sh
+. "$DK_ROOT/lib/github_app.sh"
 # shellcheck source=lib/render.sh
 . "$DK_ROOT/lib/render.sh"
 

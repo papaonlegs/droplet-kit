@@ -46,7 +46,9 @@ dk_extra_env_exports() {
 # back to the API keys, exactly like the interactive agents expect.
 dk_build_env_file() {
   local gh_pat claude_oauth anthropic_key openai_key
-  gh_pat="$(secret_opt github-pat)"
+  # App installation token when the App is configured, else the PAT. Minted HERE,
+  # on the operator's machine, so the App private key never reaches the droplet.
+  gh_pat="$(dk_github_token || true)"
   claude_oauth="$(secret_opt claude-code-oauth-token)"
   anthropic_key="$(secret_opt anthropic-api-key)"
   openai_key="$(secret_opt openai-api-key)"
@@ -156,4 +158,38 @@ dk_provision_env_exports() {
 dk_readiness_probe() {
   printf 'id %s >/dev/null 2>&1 && command -v node >/dev/null && command -v gh >/dev/null && test -x /usr/local/bin/agents' \
     "$AGENT_USER"
+}
+
+# dk_tagged_droplets -- every droplet carrying $DROPLET_TAG, as "<name> <size>
+# <created>" lines.
+#
+# This exists because `destroy` only ever deleted one droplet, matched by name,
+# so anything created under a different name kept billing with nothing in the
+# kit able to surface it. A forgotten droplet is the most expensive way this
+# goes wrong, and it is silent.
+dk_tagged_droplets() {
+  doctl compute droplet list \
+    --tag-name "$DROPLET_TAG" \
+    --format Name,Size,Created \
+    --no-header 2>/dev/null || true
+}
+
+# dk_orphan_droplets -- tagged droplets that are NOT the configured one.
+dk_orphan_droplets() {
+  dk_tagged_droplets | awk -v keep="$DROPLET_NAME" '$1 != keep'
+}
+
+# dk_warn_orphans -- surface orphans wherever the operator already is, rather
+# than waiting for them to go looking. Never fails the caller: this is a warning
+# about money, not a precondition.
+dk_warn_orphans() {
+  local orphans count
+  orphans="$(dk_orphan_droplets)" || return 0
+  [ -n "$orphans" ] || return 0
+  count="$(printf '%s\n' "$orphans" | grep -c .)"
+  warn "$count other droplet(s) carry the tag '$DROPLET_TAG' and are still billing:"
+  printf '%s\n' "$orphans" | while read -r name size created; do
+    printf '!!   %-28s %-14s created %s\n' "$name" "$size" "$created" >&2
+  done
+  warn "Delete them with: bin/destroy-droplet.sh --orphans"
 }
