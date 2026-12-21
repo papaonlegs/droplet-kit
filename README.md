@@ -34,6 +34,21 @@ bin/destroy-droplet.sh        # tear it down
 Re-running anything is safe: an existing droplet is reused and re-provisioned, a
 registered runner is skipped, an up-to-date workflow produces no commit.
 
+## Getting a pinned copy
+
+The kit is a repository you work *in* — you copy the example config, edit it, and
+run the scripts — so the normal route is a clone. For a client engagement, pin a
+release rather than tracking `main`, so the box you build next month is built the
+same way:
+
+```bash
+curl -fsSL https://github.com/papaonlegs/droplet-kit/archive/refs/tags/v0.1.0.tar.gz | tar xz
+cd droplet-kit-0.1.0
+```
+
+`bin/doctor.sh` prints the version it is running, which is the answer to
+"which kit built this box?".
+
 ## Prerequisites
 
 | Tool | Needed for | Notes |

@@ -117,6 +117,20 @@ confirm() {
 #
 # Fail closed: if the visibility cannot be read, refuse. A security control that
 # proceeds when it cannot check is not a control.
+# dk_version -- the kit's version, so an operator can say which kit built a box.
+#
+# Read from the VERSION file rather than baked into a script, so a release bumps
+# one line. Falls back to the git description for a working copy between tags.
+dk_version() {
+  if [ -f "$DK_ROOT/VERSION" ]; then
+    tr -d '[:space:]' < "$DK_ROOT/VERSION"
+  elif command -v git >/dev/null 2>&1 && git -C "$DK_ROOT" rev-parse --git-dir >/dev/null 2>&1; then
+    git -C "$DK_ROOT" describe --tags --always --dirty 2>/dev/null || printf 'unknown'
+  else
+    printf 'unknown'
+  fi
+}
+
 dk_require_private_repo() {
   _drp_repo="$1"
   _drp_why="${2:-attach a self-hosted runner to}"

@@ -137,4 +137,14 @@ test_confirm_reads_the_answer() {
   assert_fail eval 'confirm "Proceed?" <<< ""'
 }
 
+test_the_kit_reports_its_version() {
+  # A release tag means nothing if nothing in the kit knows its own version ---
+  # "which kit built this box?" is the first thing anyone asks about a
+  # provisioned machine.
+  local v
+  v="$(dk_version)"
+  assert_ne "" "$v" "dk_version must report something"
+  assert_match "$v" '^[0-9]+\.[0-9]+\.[0-9]+$' "VERSION should be bare semver, got: $v"
+}
+
 dk_run_tests

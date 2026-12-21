@@ -53,6 +53,7 @@ check_cmd() {
 dk_load_config "$arg_config"
 dk_config_derive
 
+info "droplet-kit $(dk_version)"
 log "Configuration"
 say "  config file: ${DK_CONFIG_FILE:-<none, using defaults>}"
 say "  droplet:     $DROPLET_NAME ($DO_SIZE in $DO_REGION, $DO_IMAGE)"
